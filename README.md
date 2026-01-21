@@ -253,3 +253,29 @@ Please note that evaluating with teleport nav is currently much slower than eval
 If you have any feature requests, find any bugs, or have any questions, please open up an issue or contact us! We're happy to incorporate fixes and changes to improve users' experience. We'll continue to provide updates and improvements to MS-HAB (especially since ManiSkill3 is still in Beta).
 
 We hope our environments, baselines, and dataset are useful to the community!
+
+
+## Sriyash Cmds
+
+
+### Collecting data
+
+```
+python collect_demos.py --num_demos 1000 --num_envs 128
+
+python plot_zarr.py --zarr_path datasets/tidy_house_mini/rgb0.zarr
+```
+
+
+### Training policy
+
+```
+on tillicum: job_base.sh
+```
+
+
+### Evaluating
+
+```
+
+```

@@ -104,16 +104,18 @@ POLICY_TYPE_TASK_SUBTASK_TO_TARG_IDS = dict(
         ),
     ),
 )
+POLICY_TYPE_TASK_SUBTASK_TO_TARG_IDS["rl"]["tidy_house_mini"] = POLICY_TYPE_TASK_SUBTASK_TO_TARG_IDS["rl"]["tidy_house"]
 
-NUM_ENVS = 189
+
+NUM_ENVS = 32
 SEED = 2024
-MAX_TRAJECTORIES = 1000
+MAX_TRAJECTORIES = 100
 
-DEMO_FILTER = "any"  # "any" | "success" | "min_success_subtasks"
+DEMO_FILTER = "success"  # "any" | "success" | "min_success_subtasks"
 MIN_SUCCESS_SUBTASKS = None  # int if DEMO_FILTER == "min_success_subtasks"
 
 SAVE_TRAJECTORIES = True
-RECORD_VIDEO = False
+RECORD_VIDEO = True
 DEBUG_VIDEO_GEN = False
 
 POLICY_TYPE = "rl_per_obj"
@@ -142,6 +144,7 @@ def eval(task):
         obs_mode="rgbd",
         num_envs=NUM_ENVS,
         max_episode_steps=dict(
+            tidy_house_mini=200 + 500,
             tidy_house=200 * 10 + 500 * 10,
             prepare_groceries=200 * 6 + 500 * 6,
             set_table=200 * 8 + 500 * 8,
@@ -158,10 +161,11 @@ def eval(task):
             / f"scene_datasets/replica_cad_dataset/rearrange/task_plans/{task}/sequential/train/all.json"
         ),
     )
+    import datetime
     logger_cfg = LoggerConfig(
         workspace="mshab_exps",
         exp_name=(
-            f"gen_data_save_trajectories/{task}/sequential/train/all"
+            f"gen_data_save_trajectories/{task}/sequential/train/all-{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}"
             if SAVE_TRAJECTORIES
             else f"gen_data/{task}/sequential/train/all"
         ),
@@ -509,7 +513,7 @@ def eval(task):
         last_subtask_pointer = uenv.subtask_pointer.clone()
         action = act(eval_obs)
         timer.end("sample")
-        eval_obs, _, term, trunc, _ = eval_envs.step(action)
+        eval_obs, reward, term, trunc, infos = eval_envs.step(action)
         timer.end("sim_sample")
         eval_obs = to_tensor(
             eval_obs,

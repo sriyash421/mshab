@@ -34,6 +34,21 @@ class FetchDepthObservationWrapper(gym.ObservationWrapper):
         fetch_hand_depth = observation["sensor_data"]["fetch_hand"]["depth"].permute(
             0, 3, 1, 2
         )
+        fetch_head_rgb = observation["sensor_data"]["fetch_head"]["rgb"].permute(
+            0, 3, 1, 2
+        )
+        fetch_hand_rgb = observation["sensor_data"]["fetch_hand"]["rgb"].permute(
+            0, 3, 1, 2
+        )
+        tcp_pose = observation["extra"]["tcp_pose_wrt_base"]
+        base_names = self.env.unwrapped.agent.base_joint_names
+        robot=self.env.unwrapped.agent.robot
+        jmap = robot.active_joints_map
+        base_idxs = [robot.active_joints.index(jmap[n]) for n in base_names]
+        qpos = robot.get_qpos()
+        xyyaw = qpos[:, base_idxs]
+        tcp_pose = torch.cat([tcp_pose], dim=-1)
+        
 
         depth_pixels = (
             dict(
@@ -43,6 +58,8 @@ class FetchDepthObservationWrapper(gym.ObservationWrapper):
             else dict(
                 fetch_head_depth=fetch_head_depth,
                 fetch_hand_depth=fetch_hand_depth,
+                fetch_head_rgb=fetch_head_rgb,
+                fetch_hand_rgb=fetch_hand_rgb,
             )
         )
         return (
@@ -54,12 +71,18 @@ class FetchDepthObservationWrapper(gym.ObservationWrapper):
                     ],
                     axis=1,
                 ),
+                agent_state=flatten_state_dict(agent_obs, use_torch=True),
+                tcp_pose=tcp_pose,
+                base_pose=xyyaw,
                 **depth_pixels,
             )
             if self.cat_state
             else dict(
                 agent=agent_obs,
                 extra=extra_obs,
+                agent_state=flatten_state_dict(agent_obs, use_torch=True),
+                tcp_pose=tcp_pose,
+                base_pose=xyyaw,
                 **depth_pixels,
             )
         )
