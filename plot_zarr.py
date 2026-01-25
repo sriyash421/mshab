@@ -23,7 +23,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--zarr_path", type=str, required=True)
     p.add_argument("--out_path", type=str, default="datasets/traj.gif")
-    p.add_argument("--num_eps", type=int, default=1000)
+    p.add_argument("--num_eps", type=int, default=100)
     p.add_argument("--fps", type=int, default=20)
     p.add_argument("--stride", type=int, default=1)
     args = p.parse_args()
@@ -35,7 +35,8 @@ def main():
         try:
             print(k, data['obs'][k].shape)
         except:
-            pass
+            for k1 in sorted(data['obs'][k].keys()):
+                print(f"{k}/{k1}", data['obs'][k][k1].shape)
     # print([(k,data['obs'][k].shape) for k in sorted()])
 
     bp = np.asarray(data["obs/base_pose"])  # (T,3) where [:,0]=x, [:,1]=y, [:,2]=yaw

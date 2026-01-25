@@ -48,6 +48,8 @@ def main():
     parser.add_argument("--episode_length", type=int, default=1000)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--save_all", action="store_true", help="Save all episodes including failed ones")
+    parser.add_argument("--noise_scale", type=float, default=0.0)
+    parser.add_argument("--action_chunk_size", type=int, default=1)
     args = parser.parse_args()
 
 
@@ -142,16 +144,16 @@ def main():
     eval_obs0, _ = envs.reset(seed=args.seed, options=dict(reconfigure=True))
 
     policies = {}
-    for subtask_name, subtask_targs in POLICY_TYPE_TASK_SUBTASK_TO_TARG_IDS[POLICY_KEY][args.task].items():
+    for subtask_name, subtask_targs in POLICY_TYPE_TASK_SUBTASK_TO_TARG_IDS[POLICY_KEY]["tidy_house_mini"].items():
         policies[subtask_name] = {}
         for targ_name in subtask_targs:
-            cfg_path = mshab_ckpt_dir / POLICY_KEY / args.task / subtask_name / targ_name / "config.yml"
-            ckpt_path = mshab_ckpt_dir / POLICY_KEY / args.task / subtask_name / targ_name / "policy.pt"
+            cfg_path = mshab_ckpt_dir / POLICY_KEY / "tidy_house_mini" / subtask_name / targ_name / "config.yml"
+            ckpt_path = mshab_ckpt_dir / POLICY_KEY / "tidy_house_mini" / subtask_name / targ_name / "policy.pt"
             policies[subtask_name][targ_name] = get_policy_act_fn(cfg_path, ckpt_path)
 
     task_targ_names = set()
-    for subtask_name in POLICY_TYPE_TASK_SUBTASK_TO_TARG_IDS["rl"][args.task]:
-        task_targ_names.update(POLICY_TYPE_TASK_SUBTASK_TO_TARG_IDS["rl"][args.task][subtask_name])
+    for subtask_name in POLICY_TYPE_TASK_SUBTASK_TO_TARG_IDS["rl"]["tidy_house_mini"].keys():
+        task_targ_names.update(POLICY_TYPE_TASK_SUBTASK_TO_TARG_IDS["rl"]["tidy_house_mini"][subtask_name])
 
     def act(obs):
         action = torch.zeros(envs.num_envs, *act_space.shape, device=device)
@@ -224,6 +226,9 @@ def main():
     act_buf = [[] for _ in range(envs.num_envs)]
     rew_buf = [[] for _ in range(envs.num_envs)]
     done_buf = [[] for _ in range(envs.num_envs)]
+    chunk_buf = [[] for _ in range(envs.num_envs)]
+    chunk_step = [0] * envs.num_envs
+    chunk_obs = [None] * envs.num_envs
 
     demo_count = 0
     pbar = tqdm(total=args.num_demos, desc="Collecting demos", unit="demo")
@@ -231,19 +236,40 @@ def main():
     with torch.inference_mode():
         while demo_count < args.num_demos:
             obs_flat = _flatten_obs(obs)
+
+            for i in range(envs.num_envs):
+                if chunk_step[i] == 0:
+                    chunk_obs[i] = {k: v[i].detach().cpu().numpy() for k, v in obs_flat.items()}
+
             a = act(obs)
+            if args.noise_scale > 0.0:
+                noise = torch.randn_like(a)
+                noise = torch.clamp(noise, -1, 1) * args.noise_scale
+                a = a * (0.95 + noise)
             next_obs, r, term, trunc, infos = envs.step(a)
             done = term | trunc
             r = r.detach().cpu().numpy()
             done_np = done.detach().cpu().numpy()
-            # success_np = infos["success"].detach().cpu().numpy()
 
             for i in range(envs.num_envs):
-                for k, v in obs_flat.items():
-                    obs_buf[i][k].append(v[i].detach().cpu().numpy())
-                act_buf[i].append(a[i].detach().cpu().numpy())
-                rew_buf[i].append(r[i])
-                done_buf[i].append(done_np[i])
+                chunk_buf[i].append(a[i].detach().cpu().numpy())
+                chunk_step[i] += 1
+
+                if chunk_step[i] == args.action_chunk_size or done_np[i]:
+                    if chunk_step[i] < args.action_chunk_size:
+                        for _ in range(args.action_chunk_size - chunk_step[i]):
+                            chunk_buf[i].append(np.zeros_like(a[i].detach().cpu().numpy()))
+
+                    chunked_action = np.concatenate(chunk_buf[i])
+
+                    for k, v in chunk_obs[i].items():
+                        obs_buf[i][k].append(v)
+                    act_buf[i].append(chunked_action)
+                    rew_buf[i].append(r[i])
+                    done_buf[i].append(done_np[i])
+
+                    chunk_buf[i].clear()
+                    chunk_step[i] = 0
 
                 if done_np[i]:
                     success = infos["final_info"]["success"][i].item()

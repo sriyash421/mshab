@@ -1,4 +1,5 @@
 # eval_policy.py
+import os
 import argparse
 import random
 from contextlib import nullcontext
@@ -66,6 +67,8 @@ def main():
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
+    assert os.path.isfile(args.checkpoint), f"Checkpoint file not found: {args.checkpoint}"
+
     env_cfg = EnvConfig(
         env_id="SequentialTask-v0",
         obs_mode="rgbd",
@@ -119,8 +122,12 @@ def main():
 
     episodes = 0
     successes = 0
+    grasp_successes = 0
     ep_returns = torch.zeros(args.num_envs, device=device, dtype=torch.float32)
     ep_lengths = torch.zeros(args.num_envs, device=device, dtype=torch.int32)
+    grasped_flags = torch.zeros(args.num_envs, device=device, dtype=torch.bool)
+    chunk_size = None
+    max_steps = 50
 
     success_video_count = 0
     fail_video_count = 0
@@ -133,6 +140,19 @@ def main():
             torch.autocast(device_type=device.type) if args.use_amp else nullcontext()
         ):
             actions = wrapped.predict_action(obs).to(device)
+            if chunk_size is None:
+                chunk_size = actions.shape[-1] // 13
+                assert actions.shape[-1] % 13 == 0, "Action dimension is not divisible by 13"
+            
+            ### Printing observations
+            # print("Observation keys:", obs.keys())
+            # for k in obs:
+            #     if isinstance(obs[k], torch.Tensor) and "pose" in k:
+            #         print(f"  {k}: shape={obs[k].shape}, dtype={obs[k].dtype}, device={obs[k].device}")
+            #         print(obs[k])
+            #     # else:
+            #         # print(f"  {k}: type={type(obs[k])}")
+            # ###
 
             first_step = ep_lengths == 0
             if torch.any(first_step):
@@ -159,9 +179,13 @@ def main():
                 #             env_frames[i].append(frame[i])
                 #     else:
                 #         env_frames[0].append(frame)
-
-            next_obs, rew, term, trunc, infos = env.step(actions)
+            
+            chunked_actions = actions.reshape(args.num_envs, chunk_size, 13)
+            for chunk_id in range(chunk_size):
+                step_actions = chunked_actions[:, chunk_id, :]
+                next_obs, rew, term, trunc, infos = env.step(step_actions)
             done = term | trunc
+            grasped_flags |= next_obs["is_grasped"].to(device).bool()
 
             rew_t = rew if isinstance(rew, torch.Tensor) else torch.as_tensor(rew, device=device)
             ep_returns += rew_t.to(device)
@@ -170,19 +194,23 @@ def main():
             if torch.any(done):
                 reset_ids = done.nonzero(as_tuple=False).reshape(-1)
                 success_flags = infos["success"].to(device).bool()
+                grasp_success_flags = grasped_flags.to(device).bool()
                 num_new = int(reset_ids.numel())
                 num_succ = int(success_flags[reset_ids].sum().item())
 
                 successes += num_succ
                 episodes += num_new
+                grasp_successes += int(grasp_success_flags[reset_ids].sum().item())
 
                 for env_id in reset_ids.detach().cpu().tolist():
                     ep_ret = float(ep_returns[env_id].detach().cpu().item())
                     is_success = float(success_flags[env_id].detach().cpu().item())
+                    is_grasp_success = float(grasp_success_flags[env_id].detach().cpu().item())
                     ep_length = int(ep_lengths[env_id].detach().cpu().item())
                     video_log = {
                         "eval/episode_return": ep_ret,
                         "eval/success": is_success,
+                        "eval/grasp_success": is_grasp_success,
                         "eval/episode_length": ep_length,
                     }
 
@@ -205,6 +233,7 @@ def main():
 
                 ep_returns[reset_ids] = 0.0
                 ep_lengths[reset_ids] = 0
+                grasped_flags[reset_ids] = 0
                 wrapped.reset(reset_ids)
 
                 pbar.update(num_new)
@@ -219,6 +248,8 @@ def main():
             "eval/num_episodes": episodes,
             "eval/successful_episodes": successes,
             "eval/success_rate": (successes / episodes) if episodes > 0 else 0.0,
+            "eval/grasp_successful_episodes": grasp_successes,
+            "eval/grasp_success_rate": (grasp_successes / episodes) if episodes > 0 else 0.0,
         }
     )
     wandb.finish()

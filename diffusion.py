@@ -111,7 +111,7 @@ class ImageObservationSequence(ImageObservationHistory):
     def initialize(self, processed_obs: Dict[str, torch.Tensor]):
         self.history = {k: [[] for _ in range(self.num_envs)] for k in self.obs_keys}
 
-    def update(self, processed_obs: Dict[str, torch.Tensor], env_indices: List[int]):
+    def update(self, processed_obs: Dict[str, torch.Tensor]):
         if self.history is None:
             self.initialize(processed_obs)
 
@@ -123,8 +123,9 @@ class ImageObservationSequence(ImageObservationHistory):
 
         for k in self.obs_keys:
             x = processed_obs[k]
-            for idx, env_idx in enumerate(env_indices):
-                self.history[k][env_idx].append(x[idx].detach().clone())
+            # for idx, env_idx in enumerate(env_indices):
+            for env_idx in range(self.num_envs):
+                self.history[k][env_idx].append(x[env_idx].detach().clone())
 
     def get_batch(self, env_indices: List[int]) -> Dict[str, torch.Tensor]:
         lengths = [len(self.history[self.obs_keys[0]][e]) for e in env_indices]
@@ -162,7 +163,7 @@ class DiffusionPolicyWrapper:
         if hasattr(policy.obs_encoder, "keys"):
             obs_keys = list(policy.obs_encoder.keys)
         else:
-            obs_keys = list(policy.obs_encoder.rgb_keys + policy.obs_encoder.low_dim_keys)
+            obs_keys = list(policy.obs_encoder.rgb_keys + policy.obs_encoder.low_dim_keys + policy.obs_encoder.depth_keys)
 
         if self.is_transformer:
             self.obs_history_manager = ImageObservationSequence(num_envs, obs_keys, n_obs_steps, device)
@@ -189,14 +190,14 @@ class DiffusionPolicyWrapper:
         self.obs_history_manager.reset_envs(reset_indices)
         self.policy.reset()
 
-    def predict_action(self, obs_dict: Dict[str, Any], env_indices=None) -> torch.Tensor:
+    def predict_action(self, obs_dict: Dict[str, Any]) -> torch.Tensor:
         processed_obs = self._process_obs(obs_dict)
 
         if self.is_transformer:
-            if env_indices is None:
-                env_indices = list(range(self.num_envs))
-            self.obs_history_manager.update(processed_obs, env_indices)
-            need = [i for i in env_indices if len(self.action_queue[i]) == 0]
+            # if env_indices is None:
+            #     env_indices = list(range(self.num_envs))
+            self.obs_history_manager.update(processed_obs)
+            need = [i for i in range(self.num_envs) if len(self.action_queue[i]) == 0]
         else:
             self.obs_history_manager.update(processed_obs)
             need = [i for i in range(self.num_envs) if len(self.action_queue[i]) == 0]
@@ -206,12 +207,12 @@ class DiffusionPolicyWrapper:
             for j, env_idx in enumerate(need):
                 self.action_queue[env_idx].extend(chunks[j])
 
-        if self.is_transformer:
-            adim = self.action_queue[env_indices[0]][0].shape[-1]
-            out = torch.zeros((len(env_indices), adim), device=self.device, dtype=torch.float32)
-            for j, env_idx in enumerate(env_indices):
-                out[j] = self.action_queue[env_idx].pop(0)
-            return out
+        # if self.is_transformer:
+        #     adim = self.action_queue[env_indices[0]][0].shape[-1]
+        #     out = torch.zeros((len(env_indices), adim), device=self.device, dtype=torch.float32)
+        #     for j, env_idx in enumerate(env_indices):
+        #         out[j] = self.action_queue[env_idx].pop(0)
+        #     return out
 
         adim = self.action_queue[0][0].shape[-1]
         out = torch.zeros((self.num_envs, adim), device=self.device, dtype=torch.float32)

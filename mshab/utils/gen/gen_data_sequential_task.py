@@ -105,6 +105,7 @@ POLICY_TYPE_TASK_SUBTASK_TO_TARG_IDS = dict(
     ),
 )
 POLICY_TYPE_TASK_SUBTASK_TO_TARG_IDS["rl"]["tidy_house_mini"] = POLICY_TYPE_TASK_SUBTASK_TO_TARG_IDS["rl"]["tidy_house"]
+POLICY_TYPE_TASK_SUBTASK_TO_TARG_IDS["rl"]["tidy_house_mini_easy"] = POLICY_TYPE_TASK_SUBTASK_TO_TARG_IDS["rl"]["tidy_house"]
 
 
 NUM_ENVS = 32

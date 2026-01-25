@@ -49,7 +49,7 @@ class FetchDepthObservationWrapper(gym.ObservationWrapper):
         xyyaw = qpos[:, base_idxs]
         tcp_pose = torch.cat([tcp_pose], dim=-1)
         
-
+        is_grasped = observation["extra"]["is_grasped"]
         depth_pixels = (
             dict(
                 all_depth=self._stack_fn([fetch_head_depth, fetch_hand_depth], axis=-3)
@@ -74,6 +74,7 @@ class FetchDepthObservationWrapper(gym.ObservationWrapper):
                 agent_state=flatten_state_dict(agent_obs, use_torch=True),
                 tcp_pose=tcp_pose,
                 base_pose=xyyaw,
+                is_grasped=is_grasped,
                 **depth_pixels,
             )
             if self.cat_state
@@ -83,6 +84,7 @@ class FetchDepthObservationWrapper(gym.ObservationWrapper):
                 agent_state=flatten_state_dict(agent_obs, use_torch=True),
                 tcp_pose=tcp_pose,
                 base_pose=xyyaw,
+                is_grasped=is_grasped,
                 **depth_pixels,
             )
         )
@@ -138,6 +140,8 @@ class FrameStack(gym.Wrapper):
             for _ in range(self._num_stack):
                 self._frames[sk].append(frame)
         obs["pixels"] = self._get_stacked_frames()
+        obs["fetch_head_depth"] = obs["pixels"]["fetch_head_depth"][:, :]
+        obs["fetch_hand_depth"] = obs["pixels"]["fetch_hand_depth"][:, :]
         return obs, info
 
     def step(self, *args, **kwargs):
@@ -146,6 +150,8 @@ class FrameStack(gym.Wrapper):
         for sk in self._stacking_keys:
             self._frames[sk].append(obs.pop(sk))
         obs["pixels"] = self._get_stacked_frames()
+        obs["fetch_head_depth"] = obs["pixels"]["fetch_head_depth"][:, :]
+        obs["fetch_hand_depth"] = obs["pixels"]["fetch_hand_depth"][:, :]
         return obs, rew, term, trunc, info
 
 
