@@ -138,10 +138,10 @@ class ManipulationSkillWrapperEnv(gym.Wrapper):
         # grasped = observation["is_grasped"].to(self.device).bool()
         grasped = observation["is_grasped"]
 
-        execute_subtasks = (hand_mask > self.hand_iou_threshold) & \
-                           (head_mask > self.head_iou_threshold) & \
-                           (~(terminated | truncated))
-        # execute_subtasks = self.uenv.subtask_pointer == 1
+        # execute_subtasks = (hand_mask > self.hand_iou_threshold) & \
+        #                    (head_mask > self.head_iou_threshold) & \
+        #                    (~(terminated | truncated))
+        execute_subtasks = self.uenv.subtask_pointer == 1
         
         # Initialize subtask_frames for all envs
         info['subtask_frames'] = [[] for _ in range(self.env.num_envs)]
@@ -474,11 +474,11 @@ def main():
                         if len(subtask_frames) > 0:
                             for sf in subtask_frames:
                                 sf = sf.detach().cpu().numpy()
-                            # CHW to HWC
-                            sf = np.transpose(sf, (1, 2, 0))
-                            # resize frame from 128 x 256 to 256 x 512
-                            sf = cv2.resize(sf, (512, 256))
-                            env_frames[i].append(sf)
+                                # CHW to HWC
+                                sf = np.transpose(sf, (1, 2, 0))
+                                # resize frame from 128 x 256 to 256 x 512
+                                sf = cv2.resize(sf, (512, 256))
+                                env_frames[i].append(sf)
 
                         imageio.mimwrite(video_file, env_frames[i], fps=10)
                         env_frames[i].clear()
