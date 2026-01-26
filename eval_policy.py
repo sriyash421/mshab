@@ -127,7 +127,7 @@ def main():
     ep_lengths = torch.zeros(args.num_envs, device=device, dtype=torch.int32)
     grasped_flags = torch.zeros(args.num_envs, device=device, dtype=torch.bool)
     chunk_size = None
-    max_steps = 50
+    # max_steps = 50
 
     success_video_count = 0
     fail_video_count = 0

@@ -245,7 +245,8 @@ def main():
             if args.noise_scale > 0.0:
                 noise = torch.randn_like(a)
                 noise = torch.clamp(noise, -1, 1) * args.noise_scale
-                a = a * (0.95 + noise)
+                a = a * (1 - args.noise_scale + noise)
+    
             next_obs, r, term, trunc, infos = envs.step(a)
             done = term | trunc
             r = r.detach().cpu().numpy()

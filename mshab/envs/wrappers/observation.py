@@ -40,6 +40,8 @@ class FetchDepthObservationWrapper(gym.ObservationWrapper):
         fetch_hand_rgb = observation["sensor_data"]["fetch_hand"]["rgb"].permute(
             0, 3, 1, 2
         )
+        fetch_hand_seg = observation["sensor_data"]["fetch_hand"]["segmentation"]
+        fetch_head_seg = observation["sensor_data"]["fetch_head"]["segmentation"]
         tcp_pose = observation["extra"]["tcp_pose_wrt_base"]
         base_names = self.env.unwrapped.agent.base_joint_names
         robot=self.env.unwrapped.agent.robot
@@ -60,6 +62,8 @@ class FetchDepthObservationWrapper(gym.ObservationWrapper):
                 fetch_hand_depth=fetch_hand_depth,
                 fetch_head_rgb=fetch_head_rgb,
                 fetch_hand_rgb=fetch_hand_rgb,
+                fetch_hand_seg=fetch_hand_seg,
+                fetch_head_seg=fetch_head_seg,
             )
         )
         return (
